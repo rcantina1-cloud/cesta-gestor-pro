@@ -1,0 +1,7 @@
+# Gestor Pro no Cloudflare: mesmos cabeçalhos que o Netlify aplicava (netlify.toml).
+/sw.js
+  Cache-Control: no-cache
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

@@ -1,5 +1,6 @@
 // Gestor Pro — app.js: telas e operações ligadas ao Supabase (multiempresa, com assinatura).
 import { supabase, ctx, autenticar, recarregarConta } from './supa.js';
+import { qrSvg } from './qr.js';
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -52,6 +53,21 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().the
 if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
 
 await autenticar();
+
+/* ---------- contrato por sistema ---------- */
+// Este app só atende quem contratou o GESTOR PRO; cada contrato tem a própria autorização/validade.
+// Se o banco ainda não tem contratos (ou a consulta falhar), segue como sempre foi (nada é bloqueado por engano).
+let contrato = null;
+async function aplicarContrato() {
+  try {
+    const r = await supabase.rpc('meus_sistemas'); if (r.error) throw r.error;
+    const cs = r.data?.sistemas || [];
+    if (!cs.length) { contrato = null; return; }
+    contrato = cs.find(x => x.sistema === 'gestorpro') || { ausente: true };
+    if (!contrato.ausente) ctx.empresa = { ...ctx.empresa, com_acesso: contrato.com_acesso, assinatura_status: contrato.status, dias_restantes_teste: contrato.dias_restantes_teste };
+  } catch (_) { contrato = null; }
+}
+await aplicarContrato();
 
 /* ---------- configurações de cupom ---------- */
 const lsKey = () => 'gp_print_' + EMP();
@@ -334,22 +350,31 @@ const VIEWS = {
   },
 
   async assinatura() {
+    const c = contrato && !contrato.ausente ? contrato : null;
+    const fq = supabase.from('faturas').select('*').eq('empresa_id', EMP()); if (c) fq.eq('sistema', 'gestorpro');
     const [ass, planos, faturas] = await Promise.all([
       q(supabase.from('empresa_assinaturas').select('*').eq('empresa_id', EMP()).maybeSingle()),
       q(supabase.from('planos').select('*').eq('ativo', true).order('preco_centavos')),
-      q(supabase.from('faturas').select('*').eq('empresa_id', EMP()).order('created_at', { ascending: false }).limit(12))]);
-    const st = { teste: 'Período de teste', ativa: 'Ativa', inadimplente: 'Pagamento em atraso', cancelada: 'Cancelada', expirada: 'Expirada' }[ass?.status] || '—';
+      q(fq.order('created_at', { ascending: false }).limit(12))]);
+    const status = c ? c.status : ass?.status, testeFim = c ? c.teste_fim : ass?.teste_fim, pagoAte = c ? c.periodo_atual_fim : ass?.periodo_atual_fim;
+    const st = { teste: 'Período de teste', ativa: 'Ativa', inadimplente: 'Pagamento em atraso', cancelada: 'Cancelada', expirada: 'Expirada', bloqueada: 'Bloqueada' }[status] || '—';
     const lim = p => p.limites?.max_usuarios ? `até ${p.limites.max_usuarios} usuários` : '';
+    const lista = planos.filter(p => p.sistema == null || p.sistema === 'gestorpro');
     return `<h2>Assinatura</h2><article class="item"><p>Situação: <strong>${esc(st)}</strong></p>
-      ${ass?.status === 'teste' ? `<p>Teste termina em ${dt(ass.teste_fim)}</p>` : ''}${ass?.periodo_atual_fim ? `<p>Pago até ${dt(ass.periodo_atual_fim)}</p>` : ''}</article>
-      <h2>Escolha o plano</h2><form data-form="assinar"><label>CPF ou CNPJ do responsável pela cobrança</label><input name="documento" inputmode="numeric" required placeholder="Somente números">
-      ${planos.map((p, k) => `<article class="item"><label><input type="radio" name="plano" value="${esc(p.codigo)}" ${k === 0 ? 'checked' : ''}> <strong>${esc(p.nome)}</strong> — ${money(p.preco_centavos / 100)}/${esc(p.intervalo === 'mensal' ? 'mês' : p.intervalo)}</label><p>${esc(lim(p))}</p></article>`).join('')}
-      <button ${planos.length ? '' : 'disabled'}>Assinar e pagar</button></form><div id="assLink"></div>
-      <p>Pagamento por Pix, boleto ou cartão, na página segura do Asaas. A liberação é automática após a confirmação.</p>
+      ${c?.plano_nome ? `<p>Seu plano: <strong>${esc(c.plano_nome)}</strong></p>` : ''}${status === 'teste' ? `<p>Teste termina em ${dt(testeFim)}</p>` : ''}${pagoAte ? `<p>Pago até ${dt(pagoAte)}</p>` : ''}</article>
+      <h2>Planos do Gestor Pro</h2>${lista.map(p => `<article class="item"><strong>${esc(p.nome)}</strong> — ${money(p.preco_centavos / 100)}/${esc(p.intervalo === 'mensal' ? 'mês' : p.intervalo)}<p>${esc(lim(p))}</p>${c && c.plano_id === p.id ? '<p class="good">Seu plano atual</p>' : ''}</article>`).join('') || '<p>Nenhum plano disponível.</p>'}
+      <p>Para trocar de plano, fale com o administrador. O pagamento é feito somente por PIX, direto ao recebedor; o acesso é renovado depois que o pagamento é confirmado.</p>
       <button type="button" class="sec" data-act="atualizarass">Já paguei: atualizar status</button>
-      <h2>Faturas</h2>` + (faturas.map(f => `<article class="item"><strong>${money(f.valor_centavos / 100)}</strong> — ${esc(f.status)}<p>${f.vencimento ? 'Vence ' + esc(f.vencimento) : ''}</p>${f.link_pagamento && f.status !== 'paga' ? `<a class="btn" href="${esc(f.link_pagamento)}" target="_blank" rel="noopener">Pagar</a>` : ''}</article>`).join('') || '<p>Nenhuma fatura ainda.</p>');
+      <h2>Faturas</h2>` + (faturas.map(f => `<article class="item"><strong>${money(f.valor_centavos / 100)}</strong> — ${esc(f.status)}<p>${f.vencimento ? 'Vence ' + esc(f.vencimento) : ''}</p>${['aberta', 'vencida'].includes(f.status) && ehAdmin() ? `<button type="button" data-act="pix" data-id="${esc(f.id)}">Pagar com PIX</button>` : ''}</article>`).join('') || '<p>Nenhuma fatura ainda.</p>') + '<div id="pixBox"></div>';
   }
 };
+async function mostrarPix(idFatura) {
+  const box = $('#pixBox'); if (!box) return; box.innerHTML = '<p>Gerando PIX...</p>';
+  const { data, error } = await supabase.rpc('fatura_pix', { p_fatura: idFatura }); if (error) throw error; if (data?.erro) throw new Error(data.erro);
+  window.__pixCode = data.copia_cola;
+  box.innerHTML = `<article class="item pixbox"><p><strong>${money(data.valor_centavos / 100)}</strong> — recebedor ${esc(data.beneficiario)}</p><div class="qrbox">${qrSvg(data.copia_cola)}</div><textarea readonly rows="4">${esc(data.copia_cola)}</textarea>
+    <button type="button" data-act="copiarpix">Copiar código PIX</button>${data.instrucoes ? `<p>${esc(data.instrucoes)}</p>` : ''}<p><small>No app do seu banco: PIX → Pix Copia e Cola (ou ler o QR Code).</small></p></article>`;
+}
 
 async function crudView(tabela, titulo) {
   const [rows, contas] = await Promise.all([lista(tabela), tabela === 'clientes' ? q(supabase.from('contas_receber').select('cliente_id,valor,valor_pago').eq('status', 'aberta').limit(1000)) : []]);
@@ -480,13 +505,6 @@ const FORMS = {
     if (ehAdmin()) await q(supabase.rpc('salvar_configuracoes', { p_nome: f.nome, p_linha2: f.linha2, p_largura: Number(f.largura) }));
     localStorage.setItem(lsKey(), JSON.stringify({ modo: f.modo, auto: f.auto })); return 'Ajustes salvos.';
   },
-  async assinar(f) {
-    const { data, error } = await supabase.functions.invoke('asaas-assinar', { body: { documento: f.documento, plano_codigo: f.plano } });
-    if (error) { let m = error.message; try { const j = await error.context.json(); m = j.erro || m; } catch (_) { /* usa a mensagem padrão */ } throw new Error(m); }
-    if (data?.erro) throw new Error(data.erro);
-    window.__assLink = data?.link || null;
-    return data?.link ? 'Assinatura criada! Abra o link de pagamento abaixo.' : 'Assinatura criada. A fatura aparecerá em instantes na lista abaixo.';
-  }
 };
 
 const view = $('#view');
@@ -498,7 +516,6 @@ view.addEventListener('submit', async e => {
     const m = await lock(() => fn(Object.fromEntries(new FormData(form))));
     await render(); if (m) say(m);
     if (form.dataset.form === 'convite' && window.__convite) mostrarLink('#conviteLink', window.__convite, 'Link do convite (válido por 7 dias)');
-    if (form.dataset.form === 'assinar' && window.__assLink) mostrarLink('#assLink', window.__assLink, 'Pagar assinatura', true);
   } catch (err) { say(erro(err), true); if (btn) btn.disabled = false; }
 });
 function mostrarLink(sel, url, rotulo, abrir) {
@@ -543,7 +560,9 @@ view.addEventListener('click', async e => {
     else if (act === 'usbpair') { const d = await usbDev(true); m = 'Impressora conectada: ' + (d.productName || 'USB'); refresh = false; }
     else if (act === 'teste') { await imprimir({ data: new Date().toISOString(), itens: [{ nome: 'Item de teste', quantidade: 1, preco: 1, subtotal: 1 }], subtotal: 1, desconto: 0, total: 1, pagamentos: [{ forma: 'Dinheiro', valor: 1 }], troco: 0 }); m = 'Teste enviado.'; refresh = false; }
     else if (act === 'exportar') { await exportar(); m = 'Arquivo gerado.'; refresh = false; }
-    else if (act === 'atualizarass') { await recarregarConta(); desenharBanner(); desenharNav(); m = temAcesso() ? 'Status atualizado.' : 'Pagamento ainda não confirmado. Tente de novo em instantes.'; }
+    else if (act === 'pix') { await mostrarPix(id); refresh = false; }
+    else if (act === 'copiarpix') { await navigator.clipboard.writeText(window.__pixCode || ''); m = 'Código PIX copiado.'; refresh = false; }
+    else if (act === 'atualizarass') { await recarregarConta(); await aplicarContrato(); desenharBanner(); desenharNav(); m = temAcesso() ? 'Status atualizado.' : 'Pagamento ainda não confirmado. Tente de novo em instantes.'; }
     if (refresh) await render();
     if (m) say(m);
   } catch (err) { say(erro(err), true); }
@@ -584,5 +603,10 @@ async function render(carregando) {
   } catch (err) { view.innerHTML = '<p class="warn">' + esc(erro(err)) + '</p>'; }
 }
 
-desenharBanner();
-await ir(temAcesso() ? 'vender' : 'assinatura');
+if (contrato?.ausente) {
+  $('#nav').innerHTML = ''; $('#banner').hidden = true;
+  view.innerHTML = `<h2>Este acesso não inclui o Gestor Pro</h2><p>O e-mail <strong>${esc(ctx.user?.email)}</strong> está cadastrado em outro sistema (Cantina Pro). Para usar o Gestor Pro, fale com o administrador.</p>`;
+} else {
+  desenharBanner();
+  await ir(temAcesso() ? 'vender' : 'assinatura');
+}

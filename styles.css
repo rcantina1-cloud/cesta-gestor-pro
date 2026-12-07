@@ -57,3 +57,6 @@ body.locked .wrap,body.locked footer{display:none}
 #userBox option{color:#000}
 @media(max-width:600px){.modules{grid-template-columns:repeat(4,1fr)}.row{grid-template-columns:1fr}.panel{padding:16px}}
 @media print{body>*:not(#cupomPrint){display:none!important}#cupomPrint{display:block;font:12px/1.25 monospace;white-space:pre;color:#000}}
+
+/* PIX: QR Code da fatura */
+.qrbox{display:grid;place-items:center;margin:10px 0}.qrbox svg{width:min(220px,64vw);height:auto;background:#fff;border-radius:10px}.pixbox textarea{width:100%}

@@ -1,4 +1,3 @@
-
 // Gestor Pro — painel do proprietário da plataforma. Usa só a chave pública; toda a segurança está nas funções admin_* do banco.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './supa.js';
