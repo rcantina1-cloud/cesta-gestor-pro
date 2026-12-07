@@ -1,9 +1,8 @@
-
 {
   "name": "gestor-pro",
   "version": "1.0.0",
   "private": true,
-  "description": "Gestor Pro — site estático (HTML/JS/CSS) com Supabase carregado via CDN. Sem dependências npm.",
+  "description": "Gestor Pro — site estático (HTML/JS/CSS) com Supabase carregado via CDN. Sem dependências npm. O build gera a pasta dist.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -13,4 +12,3 @@
     "node": ">=18"
   }
 }
-

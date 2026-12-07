@@ -1,3 +1,8 @@
+GESTOR PRO — PUBLICAÇÃO NO CLOUDFLARE (atualização: NÃO usamos mais o Netlify)
+================================================================================
+Os trechos deste arquivo que falam de Netlify/netlify.toml abaixo são do histórico e NÃO se aplicam mais. Siga PUBLICAR-NO-CLOUDFLARE.txt.
+O Gestor Pro continua um sistema SEPARADO do Cantina Pro (outro projeto no Cloudflare), ligado ao mesmo Supabase e ao painel administrativo central.
+
 GESTOR PRO — pacote revisado para validação antes da publicação
 
 CONTEÚDO: site estático (index.html, app.js, supa.js, styles.css, manifest, ícones e netlify.toml).
@@ -11,6 +16,14 @@ CORREÇÃO DO ERRO "package.json não encontrado" (esta revisão)
 
 CORREÇÃO NESTA REVISÃO
 - A exportação JSON agora inclui também os dados de detalhes e pagamentos de vendas, sessões e movimentos de caixa, configurações da empresa, assinaturas, faturas e planos, além das tabelas operacionais já exportadas.
+
+CORREÇÃO DO ERRO "Deploy directory 'dist' does not exist" (esta revisão)
+- Novo scripts/build.mjs: confere os arquivos, cria a pasta dist/ e copia para ela index.html, app.js, supa.js, styles.css, sw.js, manifest.webmanifest e icons/. Depois valida que a dist não está vazia.
+- package.json: "build" agora executa "node scripts/build.mjs" ("check" continua conferindo só a origem).
+- netlify.toml: publish = "dist" (command continua "npm run build").
+- Adicionado .gitignore (dist/ e node_modules/): a dist é gerada pelo Netlify a cada deploy.
+- No Netlify (Site configuration > Build & deploy), use: Build command = npm run build, Publish directory = dist, Base directory vazio.
+- Para testar localmente: npm run build  (cria ./dist)
 
 ATENÇÃO — AINDA NÃO É UMA LIBERAÇÃO DEFINITIVA
 1. O formulário de fechamento recebe o valor contado, mas a chamada atual ao banco é apenas fechar_caixa_v2(), sem enviar esse valor. Assim, a diferença é exibida na tela, porém não há evidência no código do site de que o valor contado/diferença seja gravado no Supabase. A função SQL e a estrutura da tabela precisam ser conferidas e corrigidas no banco antes do uso real do fechamento.

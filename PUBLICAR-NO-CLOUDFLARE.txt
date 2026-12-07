@@ -1,0 +1,20 @@
+GESTOR PRO NO CLOUDFLARE — passo a passo
+========================================
+O Gestor Pro e o Cantina Pro são DOIS projetos separados no Cloudflare (dois endereços). Os dois falam com o mesmo Supabase e são administrados pelo painel central.
+Nada do Netlify é usado. O arquivo netlify.toml foi retirado; os mesmos cabeçalhos agora estão no arquivo _headers.
+
+FORMA 1 — UPLOAD MANUAL (mais simples)  -> use o ZIP "GESTOR-PRO-CLOUDFLARE-UPLOAD"
+  1. Descompacte o ZIP. Dentro há index.html, app.js, admin.html, _headers, icons/ etc. (o index.html fica DIRETO na pasta).
+  2. Cloudflare > Workers & Pages > Create > Upload assets (arquivos estáticos) > nome do projeto: gestor-pro > envie A PASTA descompactada.
+  3. Não envie package.json nem wrangler.jsonc nesse método (eles fazem o carregador estático recusar).
+
+FORMA 2 — GITHUB + CLOUDFLARE  -> use o ZIP "GESTOR-PRO-FASE1" (projeto completo)
+  1. Suba o CONTEÚDO do ZIP para a raiz de um repositório do GitHub (package.json, wrangler.jsonc e index.html lado a lado).
+  2. Cloudflare > Workers & Pages > Create > Import a repository.  Nome do projeto: gestor-pro (igual ao "name" do wrangler.jsonc).
+  3. Build command: npm run build   ·   Deploy command: npx wrangler deploy   ·   Root directory: /  (o build gera a pasta dist, que é a publicada).
+
+DEPOIS DE PUBLICAR (necessário, é com você)
+  A. Supabase > Authentication > URL Configuration: acrescente o endereço novo do Gestor Pro (e o do Cantina Pro) em Site URL / Redirect URLs, senão e-mails de redefinição de senha e confirmação podem apontar para o endereço errado. (Não alterei isso.)
+  B. No site do Cantina Pro (painel central), edite src/config.js ANTES do upload e preencha GESTOR_URL com o endereço do Gestor Pro (sem barra no final).
+  C. Se o Gestor Pro já está no ar em outro endereço (ex.: Netlify), os clientes passam a ter um endereço novo. Mantenha o antigo no ar até validar o novo, avise os clientes ou use um domínio próprio apontando para o Cloudflare.
+  D. Teste: / (login e PDV), /admin.html (painel próprio do Gestor, inalterado), aba Assinatura (3 planos do Gestor + PIX).

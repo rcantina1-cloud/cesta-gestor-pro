@@ -1,0 +1,7 @@
+{
+  // O "name" precisa ser IGUAL ao nome do projeto (Worker) criado no Cloudflare. Gestor Pro é um projeto SEPARADO do Cantina Pro.
+  "name": "gestor-pro",
+  "compatibility_date": "2025-09-01",
+  // Site estático: o build (npm run build) gera a pasta dist; o Cloudflare publica só o conteúdo dela (inclui _headers).
+  "assets": { "directory": "./dist" }
+}

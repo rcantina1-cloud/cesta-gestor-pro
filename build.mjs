@@ -1,5 +1,4 @@
-
-// Gestor Pro: gera a pasta "dist" (a pasta publicada pelo Netlify).
+// Gestor Pro: gera a pasta "dist" (a pasta publicada no Cloudflare).
 // Site estático: confere os arquivos, copia para dist/ e valida o resultado.
 // Não altera nenhum arquivo de origem.
 import { existsSync, mkdirSync, rmSync, cpSync, statSync, readFileSync, readdirSync } from 'node:fs';
@@ -21,7 +20,7 @@ mkdirSync(DIST, { recursive: true });
 // 3) Copia tudo o que o site precisa para rodar
 const arquivos = [
   'index.html', 'app.js', 'supa.js', 'styles.css',
-  'sw.js', 'manifest.webmanifest', 'admin.html', 'admin.js'
+  'sw.js', 'manifest.webmanifest', 'admin.html', 'admin.js', 'qr.js', '_headers'
 ];
 const pastas = ['icons'];
 for (const f of arquivos) cpSync(f, join(DIST, f));
